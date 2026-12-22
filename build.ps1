@@ -1,3 +1,5 @@
+clear
+
 cmake --build build
 
 if ($LASTEXITCODE -eq 0) {

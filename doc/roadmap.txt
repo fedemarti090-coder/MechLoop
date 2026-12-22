@@ -1,6 +1,6 @@
-[ ] VkCommandPool
-[ ] VkCommandBuffer
-[ ] VkRenderPass
-[ ] VkFrameBuffer
-[ ] VkImmageView
+[X] VkCommandPool
+[X] VkCommandBuffer
+[X] VkRenderPass
+[X] VkImmageView
+[X] VkFrameBuffer
 [ ] sincronizzazione ( VkFence, VkSemaphore )

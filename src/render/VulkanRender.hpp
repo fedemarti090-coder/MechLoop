@@ -49,6 +49,19 @@ private:
     VkCommandPool commandPool = VK_NULL_HANDLE;
     void createCommandPool();
 
+    std::vector<VkCommandBuffer> commandBuffers;
+    void createCommandBuffers();
+
+    VkRenderPass renderPass = VK_NULL_HANDLE;
+    void createRenderPass();
+
+    std::vector<VkImageView> swapChainImageViews;
+    std::vector<VkFramebuffer> swapChainFramebuffers;
+    void createImageViews();
+    void createFramebuffers();
+
+    
+
     void initVulkan(HWND hwnd, HINSTANCE hInstance);
     void cleanupVulkan();
 
