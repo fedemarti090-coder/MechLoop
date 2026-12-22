@@ -128,6 +128,16 @@ private:
     std::uint32_t gridMeshId_ = 0;
     void buildScene();
 
+    bool cameraDragging_ = false;
+    POINT lastMousePos_{};
+    bool viewportHovered_ = false;
+
+    float orbitYawDeg_ = 35.0f;
+    float orbitPitchDeg_ = 22.0f;
+    float orbitDistance_ = 7.5f;
+    void applyOrbitCamera();
+    void updateCameraInput(float dt);
+
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
     int Run(HINSTANCE hInstance, int nCmdShow);

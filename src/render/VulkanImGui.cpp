@@ -122,9 +122,11 @@ void WinINIT::drawImGuiLayout()
     if (tex != nullptr && avail.x > 1.0f && avail.y > 1.0f)
     {
         ImGui::Image(reinterpret_cast<ImTextureID>(tex), avail);
+        viewportHovered_ = ImGui::IsItemHovered() || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
     }
     else
     {
+        viewportHovered_ = false;
         ImGui::Text("In attesa del VkImage offscreen");
     }
     ImGui::End();
