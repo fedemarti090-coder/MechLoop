@@ -60,6 +60,13 @@ private:
     void createImageViews();
     void createFramebuffers();
 
+    static constexpr int MAX_FRAMES_IN_FLIGHT = 2;
+
+    std::vector<VkSemaphore> imageAvailableSemaphores;
+    std::vector<VkSemaphore> renderFinishedSemaphores;
+    std::vector<VkFence> inFlightFences;
+    size_t currentFrame = 0;
+    void createSyncObjects();
     
 
     void initVulkan(HWND hwnd, HINSTANCE hInstance);

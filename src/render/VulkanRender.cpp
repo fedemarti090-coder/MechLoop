@@ -265,6 +265,37 @@ void WinINIT::createFramebuffers()
     }
 }
 
+void WinINIT::createSyncObjects()
+{
+    imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
+    inFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
+    renderFinishedSemaphores.resize(swapChainImages.size());
+
+    VkSemaphoreCreateInfo semaphoreInfo{};
+    semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+    VkFenceCreateInfo fenceInfo{};
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+
+    for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
+    {
+        if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
+            vkCreateFence(device, &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS)
+        {
+            throw std::runtime_error("Impossibile creare i semafori o fence di frame!");
+        }
+    }
+
+    for (size_t i = 0; i < renderFinishedSemaphores.size(); ++i)
+    {
+        if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS)
+        {
+            throw std::runtime_error("Impossibile creare i semafori di render finished!");
+        }
+    }
+}
+
 void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 {
     VkApplicationInfo appInfo{};
@@ -340,6 +371,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     createFramebuffers();
     createCommandPool();
     createCommandBuffers();
+    createSyncObjects();
 }
 
 void WinINIT::cleanupVulkan()
@@ -348,6 +380,33 @@ void WinINIT::cleanupVulkan()
     {
         vkDeviceWaitIdle(device);
     }
+    for (VkFence fence : inFlightFences)
+    {
+        if (fence != VK_NULL_HANDLE)
+        {
+            vkDestroyFence(device, fence, nullptr);
+        }
+    }
+    inFlightFences.clear();
+
+    for (VkSemaphore semaphore : renderFinishedSemaphores)
+    {
+        if (semaphore != VK_NULL_HANDLE)
+        {
+            vkDestroySemaphore(device, semaphore, nullptr);
+        }
+    }
+    renderFinishedSemaphores.clear();
+
+    for (VkSemaphore semaphore : imageAvailableSemaphores)
+    {
+        if (semaphore != VK_NULL_HANDLE)
+        {
+            vkDestroySemaphore(device, semaphore, nullptr);
+        }
+    }
+    imageAvailableSemaphores.clear();
+
     if (!commandBuffers.empty() && commandPool != VK_NULL_HANDLE && device != VK_NULL_HANDLE)
     {
         vkFreeCommandBuffers(device, commandPool, static_cast<uint32_t>(commandBuffers.size()), commandBuffers.data());
