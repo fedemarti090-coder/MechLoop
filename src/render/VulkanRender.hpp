@@ -101,7 +101,7 @@ private:
 
     void destroySyncObjects();
 
-    // Fase 2\
+    // Fase 2
 
     VkDescriptorPool imguiDescriptorPool = VK_NULL_HANDLE;
     bool imguiInitialized = false;
@@ -112,6 +112,9 @@ private:
     void onImGuiSwapChainRecreated();
 
     static bool forwardImGuiWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+
+    void registerViewportImGuiTexture();
+    void releaseViewportImGuiTexture();
 
     // Fase 3
     mech::core::Engine3D engine3D;

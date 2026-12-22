@@ -498,6 +498,8 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
         throw std::runtime_error("[VULKAN] Impossibile creare ViewportRt!");
     }
 
+    registerViewportImGuiTexture();
+
     mech::render::scene::Pipeline3DCreateInfo pipeInfo{};
     pipeInfo.device = device;
     pipeInfo.physicalDevice = physicalDevice;
@@ -521,6 +523,7 @@ void WinINIT::cleanupVulkan()
         vkDeviceWaitIdle(device);
 
         pipeline3D.shutdown();
+        releaseViewportImGuiTexture();
         viewportRt.shutdown();
         engine3D.shutdown();
 
@@ -988,6 +991,11 @@ void WinINIT::recreateSwapChain()
     createSwapChain();
     createImageViews();
     createFramebuffers();
+
+    releaseViewportImGuiTexture();
+    viewportRt.resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
+    engine3D.setViewportSize(swapChainExtent.width, swapChainExtent.height);
+    registerViewportImGuiTexture();
 
     if (renderFinishedSemaphores.size() != swapChainImages.size())
     {

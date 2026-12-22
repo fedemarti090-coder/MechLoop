@@ -117,7 +117,16 @@ void WinINIT::drawImGuiLayout()
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
 
     ImGui::Begin("Viewport 3D");
-    ImGui::Text("Area riservata al VkImage offscreen (Fase 3)");
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    void *tex = viewportRt.imguiTextureId();
+    if (tex != nullptr && avail.x > 1.0f && avail.y > 1.0f)
+    {
+        ImGui::Image(reinterpret_cast<ImTextureID>(tex), avail);
+    }
+    else
+    {
+        ImGui::Text("In attesa del VkImage offscreen");
+    }
     ImGui::End();
 
     ImGui::Begin("Controller Editor");
@@ -131,4 +140,47 @@ void WinINIT::drawImGuiLayout()
     ImGui::Begin("Console");
     ImGui::Text("Build log & diagnostica");
     ImGui::End();
+}
+
+void WinINIT::registerViewportImGuiTexture()
+{
+    if (!imguiInitialized)
+    {
+        return;
+    }
+
+    releaseViewportImGuiTexture();
+
+    if (viewportRt.colorImageView() == VK_NULL_HANDLE || viewportRt.sampler() == VK_NULL_HANDLE)
+    {
+        return;
+    }
+
+    VkDescriptorSet set = ImGui_ImplVulkan_AddTexture(
+        viewportRt.sampler(),
+        viewportRt.colorImageView(),
+        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+    viewportRt.setImGuiTextureId(set);
+}
+
+void WinINIT::releaseViewportImGuiTexture()
+{
+    void *rawTex = viewportRt.imguiTextureId();
+    if (rawTex == nullptr)
+    {
+        return;
+    }
+
+    if (device != VK_NULL_HANDLE)
+    {
+        vkDeviceWaitIdle(device);
+    }
+
+    if (imguiInitialized)
+    {
+        ImGui_ImplVulkan_RemoveTexture(static_cast<VkDescriptorSet>(rawTex));
+    }
+
+    viewportRt.setImGuiTextureId(nullptr);
 }
