@@ -68,7 +68,7 @@ private:
     std::vector<VkFence> inFlightFences;
     size_t currentFrame = 0;
     void createSyncObjects();
-    
+
     int rateDeviceSuitability(VkPhysicalDevice device);
     bool checkDeviceExtensionSupport(VkPhysicalDevice device);
     VkPhysicalDevice pickPhysicalDevice(const std::vector<VkPhysicalDevice> &devices);
@@ -85,7 +85,8 @@ private:
     HWND windowHandle = nullptr;
     void cleanupSwapChain();
     void recreateSwapChain();
-    
+
+    void destroySyncObjects();
 
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);

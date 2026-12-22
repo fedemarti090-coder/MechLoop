@@ -13,8 +13,8 @@
 // Inizializzazione redner Loop
 [X] Log GPU in debug
 [X] drawFrame() di base
-[ ] gestione resize
-[ ] Cleanup ordinato
+[X] gestione resize
+[X] Cleanup ordinato
 
 ========================Fase 3========================
 // Dear ImGui (docking) & layout

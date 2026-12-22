@@ -472,84 +472,52 @@ void WinINIT::cleanupVulkan()
     {
         vkDeviceWaitIdle(device);
     }
-    for (VkFence fence : inFlightFences)
-    {
-        if (fence != VK_NULL_HANDLE)
-        {
-            vkDestroyFence(device, fence, nullptr);
-        }
-    }
-    inFlightFences.clear();
 
-    for (VkSemaphore semaphore : renderFinishedSemaphores)
-    {
-        if (semaphore != VK_NULL_HANDLE)
-        {
-            vkDestroySemaphore(device, semaphore, nullptr);
-        }
-    }
-    renderFinishedSemaphores.clear();
-
-    for (VkSemaphore semaphore : imageAvailableSemaphores)
-    {
-        if (semaphore != VK_NULL_HANDLE)
-        {
-            vkDestroySemaphore(device, semaphore, nullptr);
-        }
-    }
-    imageAvailableSemaphores.clear();
+    destroySyncObjects();
 
     if (!commandBuffers.empty() && commandPool != VK_NULL_HANDLE && device != VK_NULL_HANDLE)
     {
         vkFreeCommandBuffers(device, commandPool, static_cast<uint32_t>(commandBuffers.size()), commandBuffers.data());
         commandBuffers.clear();
     }
-    for (VkFramebuffer framebuffer : swapChainFramebuffers)
-    {
-        if (framebuffer != VK_NULL_HANDLE)
-        {
-            vkDestroyFramebuffer(device, framebuffer, nullptr);
-        }
-    }
-    swapChainFramebuffers.clear();
-    if (renderPass != VK_NULL_HANDLE)
+
+    cleanupSwapChain();
+
+    if (renderPass != VK_NULL_HANDLE && device != VK_NULL_HANDLE)
     {
         vkDestroyRenderPass(device, renderPass, nullptr);
         renderPass = VK_NULL_HANDLE;
     }
-    for (VkImageView imageView : swapChainImageViews)
-    {
-        if (imageView != VK_NULL_HANDLE)
-        {
-            vkDestroyImageView(device, imageView, nullptr);
-        }
-    }
-    swapChainImageViews.clear();
-    if (commandPool != VK_NULL_HANDLE)
+
+    if (commandPool != VK_NULL_HANDLE && device != VK_NULL_HANDLE)
     {
         vkDestroyCommandPool(device, commandPool, nullptr);
         commandPool = VK_NULL_HANDLE;
     }
-    if (swapChain != VK_NULL_HANDLE)
-    {
-        vkDestroySwapchainKHR(device, swapChain, nullptr);
-        swapChain = VK_NULL_HANDLE;
-    }
+
     if (device != VK_NULL_HANDLE)
     {
         vkDestroyDevice(device, nullptr);
         device = VK_NULL_HANDLE;
     }
-    if (surface != VK_NULL_HANDLE)
+
+    if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE)
     {
         vkDestroySurfaceKHR(instance, surface, nullptr);
         surface = VK_NULL_HANDLE;
     }
+
     if (instance != VK_NULL_HANDLE)
     {
         vkDestroyInstance(instance, nullptr);
         instance = VK_NULL_HANDLE;
     }
+
+    graphicsQueue = VK_NULL_HANDLE;
+    physicalDevice = VK_NULL_HANDLE;
+    graphicsQueueFamilyIndex = 0;
+    currentFrame = 0;
+    framebufferResized = false;
 }
 
 LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -841,6 +809,10 @@ void WinINIT::drawFrame()
 
 void WinINIT::cleanupSwapChain()
 {
+    if (device == VK_NULL_HANDLE)
+    {
+        return;
+    }
     for (VkFramebuffer framebuffer : swapChainFramebuffers)
     {
         if (framebuffer != VK_NULL_HANDLE)
@@ -940,4 +912,39 @@ void WinINIT::recreateSwapChain()
             }
         }
     }
+}
+
+void WinINIT::destroySyncObjects()
+{
+    if (device == VK_NULL_HANDLE)
+    {
+        return;
+    }
+
+    for (VkFence fence : inFlightFences)
+    {
+        if (fence != VK_NULL_HANDLE)
+        {
+            vkDestroyFence(device, fence, nullptr);
+        }
+    }
+    inFlightFences.clear();
+
+    for (VkSemaphore semaphore : renderFinishedSemaphores)
+    {
+        if (semaphore != VK_NULL_HANDLE)
+        {
+            vkDestroySemaphore(device, semaphore, nullptr);
+        }
+    }
+    renderFinishedSemaphores.clear();
+
+    for (VkSemaphore semaphore : imageAvailableSemaphores)
+    {
+        if (semaphore != VK_NULL_HANDLE)
+        {
+            vkDestroySemaphore(device, semaphore, nullptr);
+        }
+    }
+    imageAvailableSemaphores.clear();
 }
