@@ -61,6 +61,12 @@ namespace mech::render::scene
             return false;
         }
 
+        if (!createLinePipeline(info.vertSpvPath, info.fragSpvPath))
+        {
+            shutdown();
+            return false;
+        }
+
         if (info.supportsFillModeNonSolid)
         {
             hasWireframe_ = createGraphicsPipeline(info.vertSpvPath, info.fragSpvPath, true);
@@ -78,6 +84,11 @@ namespace mech::render::scene
 
         destroyMeshes();
 
+        if (linePipeline_ != VK_NULL_HANDLE)
+        {
+            vkDestroyPipeline(device_, linePipeline_, nullptr);
+            linePipeline_ = VK_NULL_HANDLE;
+        }
         if (wireframePipeline_ != VK_NULL_HANDLE)
         {
             vkDestroyPipeline(device_, wireframePipeline_, nullptr);
@@ -279,6 +290,146 @@ namespace mech::render::scene
         return true;
     }
 
+    bool Pipeline3D::createLinePipeline(
+        const std::string &vertSpvPath,
+        const std::string &fragSpvPath)
+    {
+        std::vector<char> vertCode;
+        std::vector<char> fragCode;
+        if (!readBinaryFile(vertSpvPath, vertCode) || !readBinaryFile(fragSpvPath, fragCode))
+        {
+            return false;
+        }
+
+        VkShaderModule vertModule = createShaderModule(vertCode);
+        VkShaderModule fragModule = createShaderModule(fragCode);
+        if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE)
+        {
+            if (fragModule != VK_NULL_HANDLE)
+                vkDestroyShaderModule(device_, fragModule, nullptr);
+            if (vertModule != VK_NULL_HANDLE)
+                vkDestroyShaderModule(device_, vertModule, nullptr);
+            return false;
+        }
+
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vertModule;
+        stages[0].pName = "main";
+
+        stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = fragModule;
+        stages[1].pName = "main";
+
+        VkVertexInputBindingDescription binding{};
+        binding.binding = 0;
+        binding.stride = sizeof(Vertex3D);
+        binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+        VkVertexInputAttributeDescription attrs[3]{};
+        attrs[0].location = 0;
+        attrs[0].binding = 0;
+        attrs[0].format = VK_FORMAT_R32G32B32_SFLOAT;
+        attrs[0].offset = offsetof(Vertex3D, position);
+
+        attrs[1].location = 1;
+        attrs[1].binding = 0;
+        attrs[1].format = VK_FORMAT_R32G32B32_SFLOAT;
+        attrs[1].offset = offsetof(Vertex3D, normal);
+
+        attrs[2].location = 2;
+        attrs[2].binding = 0;
+        attrs[2].format = VK_FORMAT_R32G32B32_SFLOAT;
+        attrs[2].offset = offsetof(Vertex3D, color);
+
+        VkPipelineVertexInputStateCreateInfo vertexInput{};
+        vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+        vertexInput.vertexBindingDescriptionCount = 1;
+        vertexInput.pVertexBindingDescriptions = &binding;
+        vertexInput.vertexAttributeDescriptionCount = 3;
+        vertexInput.pVertexAttributeDescriptions = attrs;
+
+        VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+        inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+
+        VkPipelineViewportStateCreateInfo viewportState{};
+        viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+        viewportState.viewportCount = 1;
+        viewportState.scissorCount = 1;
+
+        VkPipelineRasterizationStateCreateInfo rasterizer{};
+        rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+        rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+        rasterizer.cullMode = VK_CULL_MODE_NONE;
+        rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        rasterizer.lineWidth = 1.0f;
+
+        VkPipelineMultisampleStateCreateInfo multisample{};
+        multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+        multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+        VkPipelineDepthStencilStateCreateInfo depthStencil{};
+        depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        depthStencil.depthTestEnable = VK_TRUE;
+        depthStencil.depthWriteEnable = VK_FALSE;
+        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
+
+        VkPipelineColorBlendAttachmentState blendAttachment{};
+        blendAttachment.colorWriteMask =
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+            VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        blendAttachment.blendEnable = VK_TRUE;
+        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+        blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+
+        VkPipelineColorBlendStateCreateInfo colorBlend{};
+        colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+        colorBlend.attachmentCount = 1;
+        colorBlend.pAttachments = &blendAttachment;
+
+        VkDynamicState dynamicStates[2]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynamicState{};
+        dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+        dynamicState.dynamicStateCount = 2;
+        dynamicState.pDynamicStates = dynamicStates;
+
+        VkPipelineRenderingCreateInfo renderingInfo{};
+        renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        renderingInfo.colorAttachmentCount = 1;
+        renderingInfo.pColorAttachmentFormats = &colorFormat_;
+        renderingInfo.depthAttachmentFormat = depthFormat_;
+
+        VkGraphicsPipelineCreateInfo pipelineInfo{};
+        pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        pipelineInfo.pNext = &renderingInfo;
+        pipelineInfo.stageCount = 2;
+        pipelineInfo.pStages = stages;
+        pipelineInfo.pVertexInputState = &vertexInput;
+        pipelineInfo.pInputAssemblyState = &inputAssembly;
+        pipelineInfo.pViewportState = &viewportState;
+        pipelineInfo.pRasterizationState = &rasterizer;
+        pipelineInfo.pMultisampleState = &multisample;
+        pipelineInfo.pDepthStencilState = &depthStencil;
+        pipelineInfo.pColorBlendState = &colorBlend;
+        pipelineInfo.pDynamicState = &dynamicState;
+        pipelineInfo.layout = pipelineLayout_;
+
+        const VkResult res = vkCreateGraphicsPipelines(
+            device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &linePipeline_);
+
+        vkDestroyShaderModule(device_, fragModule, nullptr);
+        vkDestroyShaderModule(device_, vertModule, nullptr);
+
+        return res == VK_SUCCESS;
+    }
+
     std::uint32_t Pipeline3D::uploadMesh(
         const std::vector<Vertex3D> &vertices,
         const std::vector<std::uint32_t> &indices)
@@ -389,12 +540,92 @@ namespace mech::render::scene
         return id;
     }
 
+    std::uint32_t Pipeline3D::uploadLines(const std::vector<Vertex3D> &vertices)
+    {
+        if (vertices.empty() || commandPool_ == VK_NULL_HANDLE || graphicsQueue_ == VK_NULL_HANDLE)
+        {
+            return 0;
+        }
+
+        const VkDeviceSize vbSize = sizeof(Vertex3D) * vertices.size();
+
+        VkBuffer staging = VK_NULL_HANDLE;
+        VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+        if (!createBuffer(vbSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                          staging, stagingMem))
+        {
+            return 0;
+        }
+
+        void *mapped = nullptr;
+        vkMapMemory(device_, stagingMem, 0, vbSize, 0, &mapped);
+        std::memcpy(mapped, vertices.data(), static_cast<std::size_t>(vbSize));
+        vkUnmapMemory(device_, stagingMem);
+
+        GpuLineMesh mesh{};
+        mesh.vertexCount = static_cast<std::uint32_t>(vertices.size());
+
+        if (!createBuffer(vbSize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mesh.vertexBuffer, mesh.vertexMemory))
+        {
+            vkDestroyBuffer(device_, staging, nullptr);
+            vkFreeMemory(device_, stagingMem, nullptr);
+            return 0;
+        }
+
+        VkCommandBufferAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        allocInfo.commandPool = commandPool_;
+        allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocInfo.commandBufferCount = 1;
+
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        vkAllocateCommandBuffers(device_, &allocInfo, &cmd);
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        vkBeginCommandBuffer(cmd, &beginInfo);
+
+        VkBufferCopy copy{};
+        copy.size = vbSize;
+        vkCmdCopyBuffer(cmd, staging, mesh.vertexBuffer, 1, &copy);
+
+        vkEndCommandBuffer(cmd);
+
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &cmd;
+
+        vkQueueSubmit(graphicsQueue_, 1, &submitInfo, VK_NULL_HANDLE);
+        vkQueueWaitIdle(graphicsQueue_);
+
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkDestroyBuffer(device_, staging, nullptr);
+        vkFreeMemory(device_, stagingMem, nullptr);
+
+        const std::uint32_t id = nextLineMeshId_++;
+        lineMeshes_[id] = mesh;
+        return id;
+    }
+
     void Pipeline3D::destroyMeshes()
     {
         if (device_ == VK_NULL_HANDLE)
         {
             return;
         }
+
+        for (auto &[id, mesh] : lineMeshes_)
+        {
+            if (mesh.vertexBuffer != VK_NULL_HANDLE)
+                vkDestroyBuffer(device_, mesh.vertexBuffer, nullptr);
+            if (mesh.vertexMemory != VK_NULL_HANDLE)
+                vkFreeMemory(device_, mesh.vertexMemory, nullptr);
+        }
+        lineMeshes_.clear();
 
         for (auto &[id, mesh] : meshes_)
         {
@@ -413,13 +644,7 @@ namespace mech::render::scene
     void Pipeline3D::recordDraws(VkCommandBuffer cmd, const core::FrameData &frame) const
     {
         const bool useWire = frame.params.wireframe && hasWireframe_;
-        VkPipeline pipeline = useWire ? wireframePipeline_ : solidPipeline_;
-        if (pipeline == VK_NULL_HANDLE)
-        {
-            return;
-        }
-
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        VkPipeline triPipeline = useWire ? wireframePipeline_ : solidPipeline_;
 
         PushConstants3D pc{};
         pc.viewProj = frame.viewProj;
@@ -429,30 +654,65 @@ namespace mech::render::scene
             frame.params.lightDir.z,
             0.0f};
 
-        for (const core::RenderItem &item : frame.drawList)
+        if (triPipeline != VK_NULL_HANDLE)
         {
-            const auto it = meshes_.find(item.meshId);
-            if (it == meshes_.end())
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, triPipeline);
+
+            for (const core::RenderItem &item : frame.drawList)
             {
-                continue;
+                const auto it = meshes_.find(item.meshId);
+                if (it == meshes_.end())
+                {
+                    continue;
+                }
+
+                const GpuMesh &mesh = it->second;
+                pc.model = item.transform.modelMatrix();
+
+                vkCmdPushConstants(
+                    cmd,
+                    pipelineLayout_,
+                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                    0,
+                    sizeof(PushConstants3D),
+                    &pc);
+
+                VkBuffer vb = mesh.vertexBuffer;
+                VkDeviceSize offset = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &vb, &offset);
+                vkCmdBindIndexBuffer(cmd, mesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(cmd, mesh.indexCount, 1, 0, 0, 0);
             }
+        }
 
-            const GpuMesh &mesh = it->second;
-            pc.model = item.transform.modelMatrix();
+        if (linePipeline_ != VK_NULL_HANDLE && !lineMeshes_.empty())
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, linePipeline_);
 
-            vkCmdPushConstants(
-                cmd,
-                pipelineLayout_,
-                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                0,
-                sizeof(PushConstants3D),
-                &pc);
+            for (const core::RenderItem &item : frame.drawList)
+            {
+                const auto it = lineMeshes_.find(item.meshId);
+                if (it == lineMeshes_.end())
+                {
+                    continue;
+                }
 
-            VkBuffer vb = mesh.vertexBuffer;
-            VkDeviceSize offset = 0;
-            vkCmdBindVertexBuffers(cmd, 0, 1, &vb, &offset);
-            vkCmdBindIndexBuffer(cmd, mesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
-            vkCmdDrawIndexed(cmd, mesh.indexCount, 1, 0, 0, 0);
+                const GpuLineMesh &mesh = it->second;
+                pc.model = item.transform.modelMatrix();
+
+                vkCmdPushConstants(
+                    cmd,
+                    pipelineLayout_,
+                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                    0,
+                    sizeof(PushConstants3D),
+                    &pc);
+
+                VkBuffer vb = mesh.vertexBuffer;
+                VkDeviceSize offset = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &vb, &offset);
+                vkCmdDraw(cmd, mesh.vertexCount, 1, 0, 0);
+            }
         }
     }
 

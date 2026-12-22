@@ -125,6 +125,7 @@ private:
     // Fase 3 -> Scene
     std::uint32_t cubeMeshId_ = 0;
     std::uint32_t floorMeshId_ = 0;
+    std::uint32_t gridMeshId_ = 0;
     void buildScene();
 
 public:

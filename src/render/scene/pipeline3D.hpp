@@ -26,6 +26,13 @@ namespace mech::render::scene
         std::uint32_t indexCount = 0;
     };
 
+    struct GpuLineMesh
+    {
+        VkBuffer vertexBuffer = VK_NULL_HANDLE;
+        VkDeviceMemory vertexMemory = VK_NULL_HANDLE;
+        std::uint32_t vertexCount = 0;
+    };
+
     struct PushConstants3D
     {
         core::math::Mat4 viewProj = core::math::Mat4::identity();
@@ -59,6 +66,7 @@ namespace mech::render::scene
         void shutdown();
 
         std::uint32_t uploadMesh(const std::vector<Vertex3D> &vertices, const std::vector<std::uint32_t> &indices);
+        std::uint32_t uploadLines(const std::vector<Vertex3D> &vertices);
         void destroyMeshes();
 
         void recordDraws(VkCommandBuffer cmd, const core::FrameData &frame) const;
@@ -67,6 +75,7 @@ namespace mech::render::scene
         VkShaderModule createShaderModule(const std::vector<char> &spirv) const;
         bool createPipelineLayout();
         bool createGraphicsPipeline(const std::string &vertSpvPath, const std::string &fragSpvPath, bool wireframe);
+        bool createLinePipeline(const std::string &vertSpvPath, const std::string &fragSpvPath);
 
         bool createBuffer(
             VkDeviceSize size,
@@ -88,10 +97,14 @@ namespace mech::render::scene
         VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
         VkPipeline solidPipeline_ = VK_NULL_HANDLE;
         VkPipeline wireframePipeline_ = VK_NULL_HANDLE;
+        VkPipeline linePipeline_ = VK_NULL_HANDLE;
         bool hasWireframe_ = false;
 
         std::unordered_map<std::uint32_t, GpuMesh> meshes_;
         std::uint32_t nextMeshId_ = 1;
+
+        std::unordered_map<std::uint32_t, GpuLineMesh> lineMeshes_;
+        std::uint32_t nextLineMeshId_ = 1000000;
     };
 
 } // namespace mech::render::scene

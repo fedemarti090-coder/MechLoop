@@ -1075,27 +1075,44 @@ void WinINIT::buildScene()
 
     engine3D.clearItems();
 
-    const float s = 8.0f;
-    const Vec3 floorNormal{0.0f, 1.0f, 0.0f};
-    const Vec3 floorColor{0.22f, 0.25f, 0.30f};
-    const std::vector<Vertex3D> floorVerts = {
-        {{-s, 0.0f, -s}, floorNormal, floorColor},
-        {{-s, 0.0f, s}, floorNormal, floorColor},
-        {{s, 0.0f, s}, floorNormal, floorColor},
-        {{s, 0.0f, -s}, floorNormal, floorColor},
-    };
-    const std::vector<std::uint32_t> floorIndices = {0, 1, 2, 0, 2, 3};
-    floorMeshId_ = pipeline3D.uploadMesh(floorVerts, floorIndices);
-
-    if (floorMeshId_ != 0)
+    // Griglia stile Blender su Y = 0
+    auto appendGridLines = [](std::vector<Vertex3D> &verts, float halfExtent, float minorStep, int majorEvery)
     {
-        RenderItem floorItem{};
-        floorItem.meshId = floorMeshId_;
-        engine3D.submitItem(floorItem);
+        const int count = static_cast<int>(halfExtent / minorStep);
+        const Vec3 minorCol{0.28f, 0.30f, 0.35f};
+        const Vec3 majorCol{0.48f, 0.52f, 0.60f};
+        const Vec3 axisXCol{0.85f, 0.25f, 0.25f};
+        const Vec3 axisZCol{0.25f, 0.45f, 0.90f};
+        const Vec3 up{0.0f, 1.0f, 0.0f};
+
+        for (int i = -count; i <= count; ++i)
+        {
+            const float coord = static_cast<float>(i) * minorStep;
+            const bool isMajor = (majorEvery > 0) && (i % majorEvery == 0);
+
+            Vec3 colX = isMajor ? majorCol : minorCol;
+            if (i == 0) colX = axisXCol;
+            verts.push_back({{-halfExtent, 0.0f, coord}, up, colX});
+            verts.push_back({{ halfExtent, 0.0f, coord}, up, colX});
+
+            Vec3 colZ = isMajor ? majorCol : minorCol;
+            if (i == 0) colZ = axisZCol;
+            verts.push_back({{coord, 0.0f, -halfExtent}, up, colZ});
+            verts.push_back({{coord, 0.0f,  halfExtent}, up, colZ});
+        }
+    };
+
+    std::vector<Vertex3D> gridVerts;
+    appendGridLines(gridVerts, 16.0f, 1.0f, 4);
+    gridMeshId_ = pipeline3D.uploadLines(gridVerts);
+    if (gridMeshId_ != 0)
+    {
+        RenderItem gridItem{};
+        gridItem.meshId = gridMeshId_;
+        engine3D.submitItem(gridItem);
     }
 
     const std::vector<Vertex3D> cubeVerts = {
-
         {{-0.5f, -0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
         {{0.5f, -0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
         {{0.5f, 0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
