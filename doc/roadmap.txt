@@ -18,6 +18,7 @@
 
 ========================Fase 3========================
 // Dear ImGui (docking) & layout
+[X] Download ImGui e compilazione statica
 [ ] Integrazione ImGui
 [ ] DockSpace iniziale
 [ ] Shutdown/recreate pulito

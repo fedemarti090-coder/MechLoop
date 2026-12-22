@@ -4,6 +4,13 @@ project(MechLoop LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(DEFINED ENV{VULKAN_SDK} AND NOT "$ENV{VULKAN_SDK}" STREQUAL "")
+    list(APPEND CMAKE_PREFIX_PATH "$ENV{VULKAN_SDK}")
+endif()
+find_package(Vulkan REQUIRED)
+
+add_subdirectory(lib)
+
 add_executable(MechLoop
     src/main.cpp
     src/render/VulkanRender.cpp
@@ -12,12 +19,11 @@ add_executable(MechLoop
 
 target_include_directories(MechLoop PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/render
 )
 
-set(Vulkan_ROOT "$ENV{VULKAN_SDK}")
-find_package(Vulkan REQUIRED)
-
 target_link_libraries(MechLoop PRIVATE
+    imgui_lib
     Vulkan::Vulkan
     user32
     gdi32
