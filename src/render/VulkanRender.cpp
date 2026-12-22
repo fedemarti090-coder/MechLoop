@@ -554,19 +554,58 @@ void WinINIT::cleanupVulkan()
 
 LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+    WinINIT *app = reinterpret_cast<WinINIT *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+
+    if (uMsg == WM_NCCREATE)
+    {
+        CREATESTRUCTW *createStruct = reinterpret_cast<CREATESTRUCTW *>(lParam);
+        app = static_cast<WinINIT *>(createStruct->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(app));
+    }
+
     switch (uMsg)
     {
+    case WM_SIZE:
+        if (app != nullptr)
+        {
+            int newWidth = LOWORD(lParam);
+            int newHeight = HIWORD(lParam);
+            if (wParam != SIZE_MINIMIZED && newWidth > 0 && newHeight > 0)
+            {
+                app->width = newWidth;
+                app->height = newHeight;
+                app->framebufferResized = true;
+
+                if (app->device != VK_NULL_HANDLE && app->swapChain != VK_NULL_HANDLE)
+                {
+                    try
+                    {
+                        app->framebufferResized = false;
+                        app->recreateSwapChain();
+                        app->drawFrame();
+                    }
+                    catch (...)
+                    {
+                        app->framebufferResized = true;
+                    }
+                }
+            }
+        }
+        return 0;
+
+    case WM_EXITSIZEMOVE:
+        if (app != nullptr && app->device != VK_NULL_HANDLE && app->swapChain != VK_NULL_HANDLE)
+        {
+            app->framebufferResized = true;
+        }
+        return 0;
+
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
 
     case WM_PAINT:
-    {
-        PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hwnd, &ps);
-        FillRect(hdc, &ps.rcPaint, (HBRUSH)(COLOR_WINDOW + 1));
-        EndPaint(hwnd, &ps);
-    }
+        ValidateRect(hwnd, nullptr);
         return 0;
     }
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
@@ -588,13 +627,14 @@ int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
         0, CLASS_NAME, L"MechLoop / Sim",
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, width, height,
-        nullptr, nullptr, hInstance, nullptr);
+        nullptr, nullptr, hInstance, this);
 
     if (hwnd == nullptr)
     {
         return 0;
     }
 
+    windowHandle = hwnd;
     ShowWindow(hwnd, nCmdShow);
 
     try
@@ -722,6 +762,13 @@ void WinINIT::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageI
 
 void WinINIT::drawFrame()
 {
+    if (framebufferResized)
+    {
+        framebufferResized = false;
+        recreateSwapChain();
+        return;
+    }
+
     vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
 
     uint32_t imageIndex = 0;
@@ -735,6 +782,7 @@ void WinINIT::drawFrame()
 
     if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
     {
+        recreateSwapChain();
         return;
     }
     if (acquireResult != VK_SUCCESS && acquireResult != VK_SUBOPTIMAL_KHR)
@@ -778,14 +826,118 @@ void WinINIT::drawFrame()
     presentInfo.pImageIndices = &imageIndex;
 
     VkResult presentResult = vkQueuePresentKHR(graphicsQueue, &presentInfo);
-    if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
+    if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR || framebufferResized)
     {
-        return;
+        framebufferResized = false;
+        recreateSwapChain();
     }
-    if (presentResult != VK_SUCCESS)
+    else if (presentResult != VK_SUCCESS)
     {
         throw std::runtime_error("Impossibile presentare l'immagine della Swapchain!");
     }
 
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
+}
+
+void WinINIT::cleanupSwapChain()
+{
+    for (VkFramebuffer framebuffer : swapChainFramebuffers)
+    {
+        if (framebuffer != VK_NULL_HANDLE)
+        {
+            vkDestroyFramebuffer(device, framebuffer, nullptr);
+        }
+    }
+    swapChainFramebuffers.clear();
+
+    for (VkImageView imageView : swapChainImageViews)
+    {
+        if (imageView != VK_NULL_HANDLE)
+        {
+            vkDestroyImageView(device, imageView, nullptr);
+        }
+    }
+    swapChainImageViews.clear();
+
+    if (swapChain != VK_NULL_HANDLE)
+    {
+        vkDestroySwapchainKHR(device, swapChain, nullptr);
+        swapChain = VK_NULL_HANDLE;
+    }
+}
+
+void WinINIT::recreateSwapChain()
+{
+    RECT clientRect{};
+    int clientWidth = 0;
+    int clientHeight = 0;
+
+    while (true)
+    {
+        if (windowHandle != nullptr && GetClientRect(windowHandle, &clientRect))
+        {
+            clientWidth = clientRect.right - clientRect.left;
+            clientHeight = clientRect.bottom - clientRect.top;
+        }
+
+        if (clientWidth > 0 && clientHeight > 0)
+        {
+            break;
+        }
+
+        MSG msg{};
+        bool quitReceived = false;
+        while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
+        {
+            if (msg.message == WM_QUIT)
+            {
+                PostQuitMessage(static_cast<int>(msg.wParam));
+                quitReceived = true;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
+
+        if (quitReceived)
+        {
+            return;
+        }
+
+        Sleep(10);
+    }
+
+    width = clientWidth;
+    height = clientHeight;
+
+    vkDeviceWaitIdle(device);
+
+    cleanupSwapChain();
+
+    createSwapChain();
+    createImageViews();
+    createFramebuffers();
+
+    if (renderFinishedSemaphores.size() != swapChainImages.size())
+    {
+        for (VkSemaphore semaphore : renderFinishedSemaphores)
+        {
+            if (semaphore != VK_NULL_HANDLE)
+            {
+                vkDestroySemaphore(device, semaphore, nullptr);
+            }
+        }
+        renderFinishedSemaphores.resize(swapChainImages.size());
+
+        VkSemaphoreCreateInfo semaphoreInfo{};
+        semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+        for (size_t i = 0; i < renderFinishedSemaphores.size(); ++i)
+        {
+            if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS)
+            {
+                throw std::runtime_error("Impossibile ricreare i semafori di render finished!");
+            }
+        }
+    }
 }

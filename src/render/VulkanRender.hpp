@@ -80,6 +80,11 @@ private:
     void logSelectedGPU(VkPhysicalDevice device, int score);
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
+
+    bool framebufferResized = false;
+    HWND windowHandle = nullptr;
+    void cleanupSwapChain();
+    void recreateSwapChain();
     
 
 public:
