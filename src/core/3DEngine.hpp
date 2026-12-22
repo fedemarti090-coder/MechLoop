@@ -101,5 +101,7 @@ namespace mech::core
         const EngineParams &params() const noexcept { return params_; }
         CameraState &camera() noexcept { return camera_; }
         const CameraState &camera() const noexcept { return camera_; }
+
+        RenderItem *findItem(std::uint32_t meshId) noexcept;
     };
 } // namespace mech::core

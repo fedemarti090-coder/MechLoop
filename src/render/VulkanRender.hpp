@@ -122,6 +122,11 @@ private:
     mech::render::scene::ViewportRt viewportRt;
     mech::render::scene::Pipeline3D pipeline3D;
 
+    // Fase 3 -> Scene
+    std::uint32_t cubeMeshId_ = 0;
+    std::uint32_t floorMeshId_ = 0;
+    void buildScene();
+
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
     int Run(HINSTANCE hInstance, int nCmdShow);

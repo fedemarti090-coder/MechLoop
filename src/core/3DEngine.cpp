@@ -123,4 +123,16 @@ namespace mech::core
         frame.drawList = items_;
         return frame;
     }
+
+    RenderItem *Engine3D::findItem(std::uint32_t meshId) noexcept
+    {
+        for (RenderItem &item : items_)
+        {
+            if (item.meshId == meshId)
+            {
+                return &item;
+            }
+        }
+        return nullptr;
+    }
 } // namespace mech::core

@@ -514,6 +514,8 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     {
         throw std::runtime_error("[VULKAN] Impossibile creare Pipeline3D!");
     }
+
+    buildScene();
 }
 
 void WinINIT::cleanupVulkan()
@@ -830,6 +832,11 @@ void WinINIT::drawFrame()
 
     engine3D.update(dt);
 
+    if (auto *cube = engine3D.findItem(cubeMeshId_))
+    {
+        cube->transform.rotationDeg.y += dt * 45.0f;
+    }
+
     currentFrameData = engine3D.buildFrameData();
 
     if (imguiInitialized)
@@ -1054,4 +1061,92 @@ void WinINIT::destroySyncObjects()
         }
     }
     imageAvailableSemaphores.clear();
+}
+
+//-------------------------------------------------------------------------------------------------------------------------
+//------------------------------------------------- Scena 3d --------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------------------------------
+
+void WinINIT::buildScene()
+{
+    using mech::core::RenderItem;
+    using mech::core::math::Vec3;
+    using mech::render::scene::Vertex3D;
+
+    engine3D.clearItems();
+
+    const float s = 8.0f;
+    const Vec3 floorNormal{0.0f, 1.0f, 0.0f};
+    const Vec3 floorColor{0.22f, 0.25f, 0.30f};
+    const std::vector<Vertex3D> floorVerts = {
+        {{-s, 0.0f, -s}, floorNormal, floorColor},
+        {{-s, 0.0f, s}, floorNormal, floorColor},
+        {{s, 0.0f, s}, floorNormal, floorColor},
+        {{s, 0.0f, -s}, floorNormal, floorColor},
+    };
+    const std::vector<std::uint32_t> floorIndices = {0, 1, 2, 0, 2, 3};
+    floorMeshId_ = pipeline3D.uploadMesh(floorVerts, floorIndices);
+
+    if (floorMeshId_ != 0)
+    {
+        RenderItem floorItem{};
+        floorItem.meshId = floorMeshId_;
+        engine3D.submitItem(floorItem);
+    }
+
+    const std::vector<Vertex3D> cubeVerts = {
+
+        {{-0.5f, -0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
+        {{0.5f, -0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
+        {{0.5f, 0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
+        {{-0.5f, 0.5f, 0.5f}, {0, 0, 1}, {0.90f, 0.30f, 0.25f}},
+
+        {{0.5f, -0.5f, -0.5f}, {0, 0, -1}, {0.25f, 0.65f, 0.90f}},
+        {{-0.5f, -0.5f, -0.5f}, {0, 0, -1}, {0.25f, 0.65f, 0.90f}},
+        {{-0.5f, 0.5f, -0.5f}, {0, 0, -1}, {0.25f, 0.65f, 0.90f}},
+        {{0.5f, 0.5f, -0.5f}, {0, 0, -1}, {0.25f, 0.65f, 0.90f}},
+
+        {{0.5f, -0.5f, 0.5f}, {1, 0, 0}, {0.30f, 0.85f, 0.45f}},
+        {{0.5f, -0.5f, -0.5f}, {1, 0, 0}, {0.30f, 0.85f, 0.45f}},
+        {{0.5f, 0.5f, -0.5f}, {1, 0, 0}, {0.30f, 0.85f, 0.45f}},
+        {{0.5f, 0.5f, 0.5f}, {1, 0, 0}, {0.30f, 0.85f, 0.45f}},
+
+        {{-0.5f, -0.5f, -0.5f}, {-1, 0, 0}, {0.95f, 0.75f, 0.20f}},
+        {{-0.5f, -0.5f, 0.5f}, {-1, 0, 0}, {0.95f, 0.75f, 0.20f}},
+        {{-0.5f, 0.5f, 0.5f}, {-1, 0, 0}, {0.95f, 0.75f, 0.20f}},
+        {{-0.5f, 0.5f, -0.5f}, {-1, 0, 0}, {0.95f, 0.75f, 0.20f}},
+
+        {{-0.5f, 0.5f, 0.5f}, {0, 1, 0}, {0.85f, 0.85f, 0.92f}},
+        {{0.5f, 0.5f, 0.5f}, {0, 1, 0}, {0.85f, 0.85f, 0.92f}},
+        {{0.5f, 0.5f, -0.5f}, {0, 1, 0}, {0.85f, 0.85f, 0.92f}},
+        {{-0.5f, 0.5f, -0.5f}, {0, 1, 0}, {0.85f, 0.85f, 0.92f}},
+
+        {{-0.5f, -0.5f, -0.5f}, {0, -1, 0}, {0.45f, 0.45f, 0.50f}},
+        {{0.5f, -0.5f, -0.5f}, {0, -1, 0}, {0.45f, 0.45f, 0.50f}},
+        {{0.5f, -0.5f, 0.5f}, {0, -1, 0}, {0.45f, 0.45f, 0.50f}},
+        {{-0.5f, -0.5f, 0.5f}, {0, -1, 0}, {0.45f, 0.45f, 0.50f}},
+    };
+
+    std::vector<std::uint32_t> cubeIndices;
+    cubeIndices.reserve(36);
+    for (std::uint32_t face = 0; face < 6; ++face)
+    {
+        const std::uint32_t base = face * 4;
+        cubeIndices.push_back(base + 0);
+        cubeIndices.push_back(base + 1);
+        cubeIndices.push_back(base + 2);
+        cubeIndices.push_back(base + 0);
+        cubeIndices.push_back(base + 2);
+        cubeIndices.push_back(base + 3);
+    }
+
+    cubeMeshId_ = pipeline3D.uploadMesh(cubeVerts, cubeIndices);
+    if (cubeMeshId_ != 0)
+    {
+        RenderItem cubeItem{};
+        cubeItem.meshId = cubeMeshId_;
+        cubeItem.transform.position = {0.0f, 1.0f, 0.0f};
+        cubeItem.transform.scale = {1.5f, 1.5f, 1.5f};
+        engine3D.submitItem(cubeItem);
+    }
 }
