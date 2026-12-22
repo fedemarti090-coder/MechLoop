@@ -1,1 +1,3 @@
+clear
+
 .\build\MechLoop.exe
