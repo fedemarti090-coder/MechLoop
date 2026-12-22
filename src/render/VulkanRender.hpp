@@ -68,6 +68,9 @@ private:
     size_t currentFrame = 0;
     void createSyncObjects();
     
+    int rateDeviceSuitability(VkPhysicalDevice device);
+    bool checkDeviceExtensionSupport(VkPhysicalDevice device);
+    VkPhysicalDevice pickPhysicalDevice(const std::vector<VkPhysicalDevice> &devices);
 
     void initVulkan(HWND hwnd, HINSTANCE hInstance);
     void cleanupVulkan();

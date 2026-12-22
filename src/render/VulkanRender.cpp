@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <map>
 
 uint32_t WinINIT::findGraphicsQueueFamily(VkPhysicalDevice device)
 {
@@ -296,6 +297,92 @@ void WinINIT::createSyncObjects()
     }
 }
 
+bool WinINIT::checkDeviceExtensionSupport(VkPhysicalDevice device)
+{
+    uint32_t extensionCount = 0;
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, nullptr);
+
+    std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, availableExtensions.data());
+
+    for (const auto &ext : availableExtensions)
+    {
+        if (std::string_view(ext.extensionName) == VK_KHR_SWAPCHAIN_EXTENSION_NAME)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+int WinINIT::rateDeviceSuitability(VkPhysicalDevice device)
+{
+    VkPhysicalDeviceProperties properties;
+    VkPhysicalDeviceFeatures features;
+    vkGetPhysicalDeviceProperties(device, &properties);
+    vkGetPhysicalDeviceFeatures(device, &features);
+
+    try
+    {
+        findGraphicsQueueFamily(device);
+    }
+    catch (...)
+    {
+        return 0;
+    }
+
+    if (!checkDeviceExtensionSupport(device))
+    {
+        return 0;
+    }
+
+    SwapChainSupportDetails swapChainSupport = querySwapChainSupport(device);
+    if (swapChainSupport.formats.empty() || swapChainSupport.presentModes.empty())
+    {
+        return 0;
+    }
+
+    int score = 0;
+
+    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+    {
+        score += 1000;
+    }
+    else if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
+    {
+        score += 500;
+    }
+    else if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU)
+    {
+        score += 100;
+    }
+
+    score += static_cast<int>(properties.limits.maxImageDimension2D / 1024);
+
+    return score;
+}
+
+VkPhysicalDevice WinINIT::pickPhysicalDevice(const std::vector<VkPhysicalDevice> &devices)
+{
+    std::multimap<int, VkPhysicalDevice> candidates;
+
+    for (const auto &device : devices)
+    {
+        int score = rateDeviceSuitability(device);
+        if (score > 0)
+        {
+            candidates.insert(std::make_pair(score, device));
+        }
+    }
+
+    if (candidates.empty() || candidates.rbegin()->first <= 0)
+    {
+        throw std::runtime_error("Nessuna GPU compatibile con Vulkan e Swapchain trovata!");
+    }
+
+    return candidates.rbegin()->second;
+}
+
 void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 {
     VkApplicationInfo appInfo{};
@@ -338,7 +425,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 
     std::vector<VkPhysicalDevice> devices(deviceCount);
     vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
-    physicalDevice = devices[0];
+    physicalDevice = pickPhysicalDevice(devices);
 
     graphicsQueueFamilyIndex = findGraphicsQueueFamily(physicalDevice);
 
@@ -353,7 +440,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
         VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
     VkDeviceCreateInfo deviceCreateInfo{};
-    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
     deviceCreateInfo.queueCreateInfoCount = 1;
     deviceCreateInfo.pQueueCreateInfos = &queueCreateInfo;
     deviceCreateInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
