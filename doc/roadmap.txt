@@ -25,7 +25,8 @@
 
 ========================Fase 3========================
 // Motore 3D
-[ ] Basi matematica Vec3 Mat4 etc
+[X] Basi matematica Vec3 Mat4 etc
+[X] Engine 3d
 [ ] Depht buffer + Offscreen
 [ ] Pipeline primitive & griglia ( shader )
 [ ] Scene Graph
