@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <map>
+#include <cstdio>
 
 uint32_t WinINIT::findGraphicsQueueFamily(VkPhysicalDevice device)
 {
@@ -165,7 +166,7 @@ void WinINIT::createCommandBuffers()
 
     if (vkAllocateCommandBuffers(device, &allocInfo, commandBuffers.data()) != VK_SUCCESS)
     {
-        throw std::runtime_error("Impossibile allocare i Command Buffer!");
+        throw std::runtime_error("[VULKAN] Impossibile allocare i Command Buffer!");
     }
 }
 
@@ -209,7 +210,7 @@ void WinINIT::createRenderPass()
 
     if (vkCreateRenderPass(device, &renderPassInfo, nullptr, &renderPass) != VK_SUCCESS)
     {
-        throw std::runtime_error("Impossibile creare il Render Pass!");
+        throw std::runtime_error("[VULKAN] Impossibile creare il Render Pass!");
     }
 }
 
@@ -236,7 +237,7 @@ void WinINIT::createImageViews()
 
         if (vkCreateImageView(device, &createInfo, nullptr, &swapChainImageViews[i]) != VK_SUCCESS)
         {
-            throw std::runtime_error("Impossibile creare una Image View della Swapchain!");
+            throw std::runtime_error("[VULKAN] Impossibile creare una Image View della Swapchain!");
         }
     }
 }
@@ -261,7 +262,7 @@ void WinINIT::createFramebuffers()
 
         if (vkCreateFramebuffer(device, &framebufferInfo, nullptr, &swapChainFramebuffers[i]) != VK_SUCCESS)
         {
-            throw std::runtime_error("Impossibile creare un Framebuffer!");
+            throw std::runtime_error("[VULKAN] Impossibile creare un Framebuffer!");
         }
     }
 }
@@ -284,7 +285,7 @@ void WinINIT::createSyncObjects()
         if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
             vkCreateFence(device, &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS)
         {
-            throw std::runtime_error("Impossibile creare i semafori o fence di frame!");
+            throw std::runtime_error("[VULKAN] Impossibile creare i semafori o fence di frame!");
         }
     }
 
@@ -292,7 +293,7 @@ void WinINIT::createSyncObjects()
     {
         if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS)
         {
-            throw std::runtime_error("Impossibile creare i semafori di render finished!");
+            throw std::runtime_error("[VULKAN] Impossibile creare i semafori di render finished!");
         }
     }
 }
@@ -380,7 +381,11 @@ VkPhysicalDevice WinINIT::pickPhysicalDevice(const std::vector<VkPhysicalDevice>
         throw std::runtime_error("Nessuna GPU compatibile con Vulkan e Swapchain trovata!");
     }
 
-    return candidates.rbegin()->second;
+    int bestScore = candidates.rbegin()->first;
+    VkPhysicalDevice bestDevice = candidates.rbegin()->second;
+    logSelectedGPU(bestDevice, bestScore);
+
+    return bestDevice;
 }
 
 void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
@@ -403,7 +408,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 
     if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS)
     {
-        throw std::runtime_error("Impossibile creare l'istanza Vulkan!");
+        throw std::runtime_error("[VULKAN] Impossibile creare l'istanza Vulkan!");
     }
 
     VkWin32SurfaceCreateInfoKHR surfaceCreateInfo{};
@@ -413,14 +418,14 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 
     if (vkCreateWin32SurfaceKHR(instance, &surfaceCreateInfo, nullptr, &surface) != VK_SUCCESS)
     {
-        throw std::runtime_error("Impossibile creare la superficie Vulkan per Win32!");
+        throw std::runtime_error("[VULKAN] Impossibile creare la superficie Vulkan per Win32!");
     }
 
     uint32_t deviceCount = 0;
     vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
     if (deviceCount == 0)
     {
-        throw std::runtime_error("Nessuna scheda video con supporto Vulkan trovata!");
+        throw std::runtime_error("[VULKAN] Nessuna scheda video con supporto Vulkan trovata!");
     }
 
     std::vector<VkPhysicalDevice> devices(deviceCount);
@@ -448,7 +453,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
 
     if (vkCreateDevice(physicalDevice, &deviceCreateInfo, nullptr, &device) != VK_SUCCESS)
     {
-        throw std::runtime_error("Impossibile creare il Logical Device di Vulkan!");
+        throw std::runtime_error("[VULKAN] Impossibile creare il Logical Device di Vulkan!");
     }
 
     vkGetDeviceQueue(device, graphicsQueueFamilyIndex, 0, &graphicsQueue);
@@ -621,10 +626,166 @@ int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
 
         if (isRunning)
         {
-            Sleep(16);
+            try
+            {
+                drawFrame();
+            }
+            catch (const std::exception &e)
+            {
+                MessageBoxA(hwnd, e.what(), "Errore Render Loop", MB_OK | MB_ICONERROR);
+                break;
+            }
         }
     }
 
     cleanupVulkan();
     return static_cast<int>(msg.wParam);
+}
+
+//-------------------------------------------------------------------------------------------------------------------------
+//-------------------------------------------------- Fase 1 ---------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------------------------------
+
+void WinINIT::logSelectedGPU(VkPhysicalDevice device, int score)
+{
+#ifdef _DEBUG
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device, &properties);
+
+    const char *typeStr = "Unknown";
+    switch (properties.deviceType)
+    {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+        typeStr = "Discrete GPU";
+        break;
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+        typeStr = "Integrated GPU";
+        break;
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:
+        typeStr = "Virtual GPU";
+        break;
+    case VK_PHYSICAL_DEVICE_TYPE_CPU:
+        typeStr = "CPU";
+        break;
+    default:
+        break;
+    }
+
+    char buffer[512];
+    std::snprintf(
+        buffer,
+        sizeof(buffer),
+        "[MechLoop Vulkan] GPU selezionata: %s (%s) | Score: %d | API: %u.%u.%u\n",
+        properties.deviceName,
+        typeStr,
+        score,
+        VK_API_VERSION_MAJOR(properties.apiVersion),
+        VK_API_VERSION_MINOR(properties.apiVersion),
+        VK_API_VERSION_PATCH(properties.apiVersion));
+    OutputDebugStringA(buffer);
+#else
+    (void)device;
+    (void)score;
+#endif
+}
+
+void WinINIT::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex)
+{
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+    if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS)
+    {
+        throw std::runtime_error("Impossibile iniziare la registrazione del Command Buffer!");
+    }
+
+    VkRenderPassBeginInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassInfo.renderPass = renderPass;
+    renderPassInfo.framebuffer = swapChainFramebuffers[imageIndex];
+    renderPassInfo.renderArea.offset = {0, 0};
+    renderPassInfo.renderArea.extent = swapChainExtent;
+
+    VkClearValue clearColor{};
+    clearColor.color = {{0.05f, 0.05f, 0.07f, 1.0f}};
+    renderPassInfo.clearValueCount = 1;
+    renderPassInfo.pClearValues = &clearColor;
+
+    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdEndRenderPass(commandBuffer);
+
+    if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
+    {
+        throw std::runtime_error("Impossibile chiudere la registrazione del Command Buffer!");
+    }
+}
+
+void WinINIT::drawFrame()
+{
+    vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+
+    uint32_t imageIndex = 0;
+    VkResult acquireResult = vkAcquireNextImageKHR(
+        device,
+        swapChain,
+        UINT64_MAX,
+        imageAvailableSemaphores[currentFrame],
+        VK_NULL_HANDLE,
+        &imageIndex);
+
+    if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
+    {
+        return;
+    }
+    if (acquireResult != VK_SUCCESS && acquireResult != VK_SUBOPTIMAL_KHR)
+    {
+        throw std::runtime_error("Impossibile acquisire l'immagine della Swapchain!");
+    }
+
+    vkResetFences(device, 1, &inFlightFences[currentFrame]);
+
+    VkCommandBuffer cmd = commandBuffers[imageIndex];
+    vkResetCommandBuffer(cmd, 0);
+    recordCommandBuffer(cmd, imageIndex);
+
+    VkSemaphore waitSemaphores[] = {imageAvailableSemaphores[currentFrame]};
+    VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+    VkSemaphore signalSemaphores[] = {renderFinishedSemaphores[imageIndex]};
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.waitSemaphoreCount = 1;
+    submitInfo.pWaitSemaphores = waitSemaphores;
+    submitInfo.pWaitDstStageMask = waitStages;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &cmd;
+    submitInfo.signalSemaphoreCount = 1;
+    submitInfo.pSignalSemaphores = signalSemaphores;
+
+    if (vkQueueSubmit(graphicsQueue, 1, &submitInfo, inFlightFences[currentFrame]) != VK_SUCCESS)
+    {
+        throw std::runtime_error("Impossibile inviare il Command Buffer alla coda grafica!");
+    }
+
+    VkPresentInfoKHR presentInfo{};
+    presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    presentInfo.waitSemaphoreCount = 1;
+    presentInfo.pWaitSemaphores = signalSemaphores;
+
+    VkSwapchainKHR swapChains[] = {swapChain};
+    presentInfo.swapchainCount = 1;
+    presentInfo.pSwapchains = swapChains;
+    presentInfo.pImageIndices = &imageIndex;
+
+    VkResult presentResult = vkQueuePresentKHR(graphicsQueue, &presentInfo);
+    if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
+    {
+        return;
+    }
+    if (presentResult != VK_SUCCESS)
+    {
+        throw std::runtime_error("Impossibile presentare l'immagine della Swapchain!");
+    }
+
+    currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 }

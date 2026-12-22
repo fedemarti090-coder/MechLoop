@@ -17,6 +17,7 @@
 class WinINIT
 {
 private:
+    // Fase 0
     struct SwapChainSupportDetails
     {
         VkSurfaceCapabilitiesKHR capabilities;
@@ -74,6 +75,12 @@ private:
 
     void initVulkan(HWND hwnd, HINSTANCE hInstance);
     void cleanupVulkan();
+    // Fase 1
+
+    void logSelectedGPU(VkPhysicalDevice device, int score);
+    void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
+    void drawFrame();
+    
 
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
