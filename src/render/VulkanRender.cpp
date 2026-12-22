@@ -464,6 +464,8 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     createCommandPool();
     createCommandBuffers();
     createSyncObjects();
+
+    initImGui();
 }
 
 void WinINIT::cleanupVulkan()
@@ -471,6 +473,7 @@ void WinINIT::cleanupVulkan()
     if (device != VK_NULL_HANDLE)
     {
         vkDeviceWaitIdle(device);
+        cleanupImGui();
     }
 
     destroySyncObjects();
@@ -524,6 +527,11 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
 {
     WinINIT *app = reinterpret_cast<WinINIT *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 
+    if (forwardImGuiWndProc(hwnd, uMsg, wParam, lParam))
+    {
+        return true;
+    }
+
     if (uMsg == WM_NCCREATE)
     {
         CREATESTRUCTW *createStruct = reinterpret_cast<CREATESTRUCTW *>(lParam);
@@ -536,31 +544,17 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
     case WM_SIZE:
         if (app != nullptr)
         {
-            int newWidth = LOWORD(lParam);
-            int newHeight = HIWORD(lParam);
+            const int newWidth = LOWORD(lParam);
+            const int newHeight = HIWORD(lParam);
             if (wParam != SIZE_MINIMIZED && newWidth > 0 && newHeight > 0)
             {
                 app->width = newWidth;
                 app->height = newHeight;
                 app->framebufferResized = true;
-
-                if (app->device != VK_NULL_HANDLE && app->swapChain != VK_NULL_HANDLE)
-                {
-                    try
-                    {
-                        app->framebufferResized = false;
-                        app->recreateSwapChain();
-                        app->drawFrame();
-                    }
-                    catch (...)
-                    {
-                        app->framebufferResized = true;
-                    }
-                }
             }
         }
         return 0;
-
+        
     case WM_EXITSIZEMOVE:
         if (app != nullptr && app->device != VK_NULL_HANDLE && app->swapChain != VK_NULL_HANDLE)
         {
@@ -720,6 +714,16 @@ void WinINIT::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageI
     renderPassInfo.pClearValues = &clearColor;
 
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+    if (imguiInitialized)
+    {
+        ImDrawData *drawData = ImGui::GetDrawData();
+        if (drawData != nullptr && drawData->CmdListsCount > 0)
+        {
+            ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+        }
+    }
+
     vkCmdEndRenderPass(commandBuffer);
 
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
@@ -738,6 +742,15 @@ void WinINIT::drawFrame()
     }
 
     vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+
+    if (imguiInitialized)
+    {
+        ImGui_ImplVulkan_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+        drawImGuiLayout();
+        ImGui::Render();
+    }
 
     uint32_t imageIndex = 0;
     VkResult acquireResult = vkAcquireNextImageKHR(

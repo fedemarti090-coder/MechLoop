@@ -14,10 +14,16 @@
 #include <vulkan/vulkan.h>
 #include <vector>
 
+// ImGui
+#include "imgui.h"
+#include "imgui_impl_win32.h"
+#include "imgui_impl_vulkan.h"
+
 class WinINIT
 {
 private:
     // Fase 0
+
     struct SwapChainSupportDetails
     {
         VkSurfaceCapabilitiesKHR capabilities;
@@ -75,6 +81,7 @@ private:
 
     void initVulkan(HWND hwnd, HINSTANCE hInstance);
     void cleanupVulkan();
+
     // Fase 1
 
     void logSelectedGPU(VkPhysicalDevice device, int score);
@@ -87,6 +94,18 @@ private:
     void recreateSwapChain();
 
     void destroySyncObjects();
+
+    // Fase 2\
+
+    VkDescriptorPool imguiDescriptorPool = VK_NULL_HANDLE;
+    bool imguiInitialized = false;
+
+    void initImGui();
+    void cleanupImGui();
+    void drawImGuiLayout();
+    void onImGuiSwapChainRecreated();
+
+    static bool forwardImGuiWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);

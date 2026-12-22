@@ -16,26 +16,26 @@
 [X] gestione resize
 [X] Cleanup ordinato
 
-========================Fase 3========================
+========================Fase 2========================
 // Dear ImGui (docking) & layout
 [X] Download ImGui e compilazione statica
-[ ] Integrazione ImGui
-[ ] DockSpace iniziale
-[ ] Shutdown/recreate pulito
+[X] Integrazione ImGui (backend)
+[X] DockSpace iniziale
+[X] Shutdown/recreate pulito
 
-========================Fase 4========================
+========================Fase 3========================
 // Motore 3D
 [ ] Basi matematica Vec3 Mat4 etc
 [ ] Depht buffer + Offscreen
 [ ] Pipeline primitive & griglia ( shader )
 [ ] Scene Graph
 
-========================Fase 5========================
+========================Fase 4========================
 // Motore fisico
 [ ] Contatto dati SensorState, ActuatorCommand, FaultFlags, PlantState
 [ ] Thread / loop fixed-timestep ( es 10000 Hz disaccoppiato dal rendering, con scambio stato thread-safe)
 ...
 
-========================Fase 6========================
+========================Fase 5========================
 // Hot reload degli script C++
 ...

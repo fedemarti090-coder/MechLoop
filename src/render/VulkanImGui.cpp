@@ -1,0 +1,132 @@
+#include "VulkanRender.hpp"
+
+#include <iterator>
+#include <stdexcept>
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+bool WinINIT::forwardImGuiWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    return ImGui_ImplWin32_WndProcHandler(hwnd, uMsg, wParam, lParam) != 0;
+}
+
+void WinINIT::initImGui()
+{
+    VkDescriptorPoolSize poolSizes[] = {
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64},
+    };
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    poolInfo.maxSets = 64;
+    poolInfo.poolSizeCount = static_cast<uint32_t>(std::size(poolSizes));
+    poolInfo.pPoolSizes = poolSizes;
+
+    if (vkCreateDescriptorPool(device, &poolInfo, nullptr, &imguiDescriptorPool) != VK_SUCCESS)
+    {
+        throw std::runtime_error("[VULKAN] Impossibile creare il Descriptor Pool per ImGui!");
+    }
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    ImGuiIO &io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
+
+    ImGui::StyleColorsDark();
+
+    if (!ImGui_ImplWin32_Init(windowHandle))
+    {
+        ImGui::DestroyContext();
+        vkDestroyDescriptorPool(device, imguiDescriptorPool, nullptr);
+        imguiDescriptorPool = VK_NULL_HANDLE;
+        throw std::runtime_error("[IMGUI] ImGui_ImplWin32_Init fallita!");
+    }
+
+    ImGui_ImplVulkan_InitInfo initInfo{};
+    initInfo.ApiVersion = VK_API_VERSION_1_2;
+    initInfo.Instance = instance;
+    initInfo.PhysicalDevice = physicalDevice;
+    initInfo.Device = device;
+    initInfo.QueueFamily = graphicsQueueFamilyIndex;
+    initInfo.Queue = graphicsQueue;
+    initInfo.DescriptorPool = imguiDescriptorPool;
+    initInfo.MinImageCount = static_cast<uint32_t>(swapChainImages.size());
+    initInfo.ImageCount = static_cast<uint32_t>(swapChainImages.size());
+    initInfo.PipelineInfoMain.RenderPass = renderPass;
+    initInfo.PipelineInfoMain.Subpass = 0;
+    initInfo.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+
+    if (!ImGui_ImplVulkan_Init(&initInfo))
+    {
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+        vkDestroyDescriptorPool(device, imguiDescriptorPool, nullptr);
+        imguiDescriptorPool = VK_NULL_HANDLE;
+        throw std::runtime_error("[IMGUI] ImGui_ImplVulkan_Init fallita!");
+    }
+
+    imguiInitialized = true;
+}
+
+void WinINIT::cleanupImGui()
+{
+    if (!imguiInitialized && imguiDescriptorPool == VK_NULL_HANDLE)
+    {
+        return;
+    }
+
+    if (device != VK_NULL_HANDLE)
+    {
+        vkDeviceWaitIdle(device);
+    }
+
+    if (imguiInitialized)
+    {
+        ImGui_ImplVulkan_Shutdown();
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+        imguiInitialized = false;
+    }
+
+    if (imguiDescriptorPool != VK_NULL_HANDLE && device != VK_NULL_HANDLE)
+    {
+        vkDestroyDescriptorPool(device, imguiDescriptorPool, nullptr);
+        imguiDescriptorPool = VK_NULL_HANDLE;
+    }
+}
+
+void WinINIT::onImGuiSwapChainRecreated()
+{
+    if (!imguiInitialized || swapChainImages.empty())
+    {
+        return;
+    }
+
+    const uint32_t count = static_cast<uint32_t>(swapChainImages.size());
+    ImGui_ImplVulkan_SetMinImageCount(count);
+}
+
+void WinINIT::drawImGuiLayout()
+{
+    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+
+    ImGui::Begin("Viewport 3D");
+    ImGui::Text("Area riservata al VkImage offscreen (Fase 3)");
+    ImGui::End();
+
+    ImGui::Begin("Controller Editor");
+    ImGui::Text("controller.cpp (hot-reload DLL/SO - Fase 5)");
+    ImGui::End();
+
+    ImGui::Begin("Inspector / Plant");
+    ImGui::Text("Sensori / Attuatori / Fault injection");
+    ImGui::End();
+
+    ImGui::Begin("Console");
+    ImGui::Text("Build log & diagnostica");
+    ImGui::End();
+}
