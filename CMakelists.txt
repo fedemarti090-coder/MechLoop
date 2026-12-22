@@ -11,12 +11,21 @@ find_package(Vulkan REQUIRED)
 
 add_subdirectory(lib)
 
-add_executable(MechLoop
+set(MECHLOOP_SOURCES
     src/main.cpp
+    src/core/3DEngine.cpp
+    src/core/3DEngine.hpp
+    src/core/math/basicMath.hpp
     src/render/VulkanRender.cpp
     src/render/VulkanRender.hpp
     src/render/VulkanImGui.cpp
+    src/render/scene/viewportRt.cpp
+    src/render/scene/viewportRt.hpp
+    src/render/scene/pipeline3D.cpp
+    src/render/scene/pipeline3D.hpp
 )
+
+add_executable(MechLoop ${MECHLOOP_SOURCES})
 
 target_include_directories(MechLoop PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -32,9 +41,44 @@ target_link_libraries(MechLoop PRIVATE
 )
 
 if(MSVC)
-    target_link_options(MechLoop PRIVATE "/SUBSYSTEM:WINDOWS")
+    target_link_options(MechLoop PRIVATE "/SUBSYSTEM:CONSOLE")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if(MINGW)
-        target_link_options(MechLoop PRIVATE "-municode" "-mwindows")
+        target_link_options(MechLoop PRIVATE "-municode" "-mconsole")
     endif()
+endif()
+
+# Compilazione opzionale degli shader 3D se esistono in src/shaders/
+find_program(GLSLC_EXECUTABLE glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+set(SHADER_VERT "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/scene3d.vert")
+set(SHADER_FRAG "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/scene3d.frag")
+set(SHADER_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+
+if(GLSLC_EXECUTABLE AND EXISTS "${SHADER_VERT}" AND EXISTS "${SHADER_FRAG}")
+    file(MAKE_DIRECTORY "${SHADER_OUT_DIR}")
+    set(SPV_VERT "${SHADER_OUT_DIR}/scene3d.vert.spv")
+    set(SPV_FRAG "${SHADER_OUT_DIR}/scene3d.frag.spv")
+
+    add_custom_command(
+        OUTPUT "${SPV_VERT}"
+        COMMAND "${GLSLC_EXECUTABLE}" "${SHADER_VERT}" -o "${SPV_VERT}"
+        DEPENDS "${SHADER_VERT}"
+        COMMENT "Compiling scene3d.vert -> SPIR-V"
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${SPV_FRAG}"
+        COMMAND "${GLSLC_EXECUTABLE}" "${SHADER_FRAG}" -o "${SPV_FRAG}"
+        DEPENDS "${SHADER_FRAG}"
+        COMMENT "Compiling scene3d.frag -> SPIR-V"
+        VERBATIM
+    )
+
+    add_custom_target(MechLoopShaders DEPENDS "${SPV_VERT}" "${SPV_FRAG}")
+    add_dependencies(MechLoop MechLoopShaders)
+
+    add_custom_command(TARGET MechLoop POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${SHADER_OUT_DIR}" "$<TARGET_FILE_DIR:MechLoop>/shaders"
+        VERBATIM
+    )
 endif()

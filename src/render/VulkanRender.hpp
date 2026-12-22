@@ -13,11 +13,17 @@
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <vector>
+#include <chrono>
 
 // ImGui
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_vulkan.h"
+
+// Motore 3D
+#include "scene/viewportRt.hpp"
+#include "scene/pipeline3D.hpp"
+#include "../core/3DEngine.hpp"
 
 class WinINIT
 {
@@ -106,6 +112,12 @@ private:
     void onImGuiSwapChainRecreated();
 
     static bool forwardImGuiWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+
+    // Fase 3
+    mech::core::Engine3D engine3D;
+    mech::core::FrameData currentFrameData;
+    mech::render::scene::ViewportRt viewportRt;
+    mech::render::scene::Pipeline3D pipeline3D;
 
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);

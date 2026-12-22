@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <map>
 #include <cstdio>
+#include <iostream>
 
 uint32_t WinINIT::findGraphicsQueueFamily(VkPhysicalDevice device)
 {
@@ -394,7 +395,7 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     appInfo.pApplicationName = "Win32 Vulkan App";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = VK_API_VERSION_1_2;
+    appInfo.apiVersion = VK_API_VERSION_1_3;
 
     std::vector<const char *> extensions = {
         VK_KHR_SURFACE_EXTENSION_NAME,
@@ -444,12 +445,25 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     std::vector<const char *> deviceExtensions = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
+    VkPhysicalDeviceVulkan13Features features13{};
+    features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    features13.dynamicRendering = VK_TRUE;
+
+    VkPhysicalDeviceFeatures2 features2{};
+    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features2.pNext = &features13;
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &features2);
+
+    features13.pNext = nullptr;
+
     VkDeviceCreateInfo deviceCreateInfo{};
-    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceCreateInfo.pNext = &features13;
     deviceCreateInfo.queueCreateInfoCount = 1;
     deviceCreateInfo.pQueueCreateInfos = &queueCreateInfo;
     deviceCreateInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
     deviceCreateInfo.ppEnabledExtensionNames = deviceExtensions.data();
+    deviceCreateInfo.pEnabledFeatures = nullptr;
 
     if (vkCreateDevice(physicalDevice, &deviceCreateInfo, nullptr, &device) != VK_SUCCESS)
     {
@@ -466,6 +480,38 @@ void WinINIT::initVulkan(HWND hwnd, HINSTANCE hInstance)
     createSyncObjects();
 
     initImGui();
+
+    //--------------------------3DRender//--------------------------
+
+    engine3D.init();
+    engine3D.setViewportSize(swapChainExtent.width, swapChainExtent.height);
+
+    mech::render::scene::ViewportRtCreateInfo vpInfo{};
+    vpInfo.device = device;
+    vpInfo.physicalDevice = physicalDevice;
+    vpInfo.colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+    vpInfo.depthFormat = VK_FORMAT_D32_SFLOAT;
+    vpInfo.width = swapChainExtent.width;
+    vpInfo.height = swapChainExtent.height;
+    if (!viewportRt.init(vpInfo))
+    {
+        throw std::runtime_error("[VULKAN] Impossibile creare ViewportRt!");
+    }
+
+    mech::render::scene::Pipeline3DCreateInfo pipeInfo{};
+    pipeInfo.device = device;
+    pipeInfo.physicalDevice = physicalDevice;
+    pipeInfo.graphicsQueue = graphicsQueue;
+    pipeInfo.commandPool = commandPool;
+    pipeInfo.colorFormat = viewportRt.colorFormat();
+    pipeInfo.depthFormat = viewportRt.depthFormat();
+    pipeInfo.vertSpvPath = "src/shaders/build/scene3d.vert.spv";
+    pipeInfo.fragSpvPath = "src/shaders/build/scene3d.frag.spv";
+    pipeInfo.supportsFillModeNonSolid = false;
+    if (!pipeline3D.init(pipeInfo))
+    {
+        throw std::runtime_error("[VULKAN] Impossibile creare Pipeline3D!");
+    }
 }
 
 void WinINIT::cleanupVulkan()
@@ -473,6 +519,11 @@ void WinINIT::cleanupVulkan()
     if (device != VK_NULL_HANDLE)
     {
         vkDeviceWaitIdle(device);
+
+        pipeline3D.shutdown();
+        viewportRt.shutdown();
+        engine3D.shutdown();
+
         cleanupImGui();
     }
 
@@ -554,7 +605,7 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
             }
         }
         return 0;
-        
+
     case WM_EXITSIZEMOVE:
         if (app != nullptr && app->device != VK_NULL_HANDLE && app->swapChain != VK_NULL_HANDLE)
         {
@@ -575,6 +626,7 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
 
 int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
 {
+
     const wchar_t CLASS_NAME[] = L"Vulkan Window Class";
 
     WNDCLASSW wc{};
@@ -584,7 +636,6 @@ int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
 
     RegisterClassW(&wc);
-
     HWND hwnd = CreateWindowExW(
         0, CLASS_NAME, L"MechLoop / Sim",
         WS_OVERLAPPEDWINDOW,
@@ -598,7 +649,6 @@ int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
 
     windowHandle = hwnd;
     ShowWindow(hwnd, nCmdShow);
-
     try
     {
         initVulkan(hwnd, hInstance);
@@ -641,6 +691,7 @@ int WinINIT::Run(HINSTANCE hInstance, int nCmdShow)
     }
 
     cleanupVulkan();
+
     return static_cast<int>(msg.wParam);
 }
 
@@ -701,6 +752,32 @@ void WinINIT::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageI
         throw std::runtime_error("Impossibile iniziare la registrazione del Command Buffer!");
     }
 
+    if (viewportRt.width() > 0 && viewportRt.height() > 0)
+    {
+        VkClearColorValue clear3D{{currentFrameData.params.clearColor.x,
+                                   currentFrameData.params.clearColor.y,
+                                   currentFrameData.params.clearColor.z,
+                                   1.0f}};
+        viewportRt.cmdBeginOffscreen(commandBuffer, clear3D, 1.0f);
+
+        VkViewport vp{};
+        vp.x = 0.0f;
+        vp.y = 0.0f;
+        vp.width = static_cast<float>(viewportRt.width());
+        vp.height = static_cast<float>(viewportRt.height());
+        vp.minDepth = 0.0f;
+        vp.maxDepth = 1.0f;
+        vkCmdSetViewport(commandBuffer, 0, 1, &vp);
+
+        VkRect2D scissor{};
+        scissor.offset = {0, 0};
+        scissor.extent = VkExtent2D{viewportRt.width(), viewportRt.height()};
+        vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+
+        pipeline3D.recordDraws(commandBuffer, currentFrameData);
+        viewportRt.cmdEndOffscreen(commandBuffer);
+    }
+
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     renderPassInfo.renderPass = renderPass;
@@ -743,6 +820,15 @@ void WinINIT::drawFrame()
 
     vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
 
+    static auto lastTime = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - lastTime).count();
+    lastTime = now;
+
+    engine3D.update(dt);
+
+    currentFrameData = engine3D.buildFrameData();
+
     if (imguiInitialized)
     {
         ImGui_ImplVulkan_NewFrame();
@@ -760,7 +846,6 @@ void WinINIT::drawFrame()
         imageAvailableSemaphores[currentFrame],
         VK_NULL_HANDLE,
         &imageIndex);
-
     if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
     {
         recreateSwapChain();
@@ -807,6 +892,7 @@ void WinINIT::drawFrame()
     presentInfo.pImageIndices = &imageIndex;
 
     VkResult presentResult = vkQueuePresentKHR(graphicsQueue, &presentInfo);
+
     if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR || framebufferResized)
     {
         framebufferResized = false;
