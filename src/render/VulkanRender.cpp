@@ -595,9 +595,7 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
     {
         const float wheelDelta =
             static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / static_cast<float>(WHEEL_DELTA);
-        const float factor = 1.0f - wheelDelta * 0.12f;
-        app->orbitDistance_ = std::clamp(app->orbitDistance_ * factor, 0.5f, 80.0f);
-        app->applyOrbitCamera();
+        app->zoomScale_ *= (wheelDelta > 0.0f) ? 0.94f : 1.06f;
         return 0;
     }
 
@@ -607,7 +605,7 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
     {
         switch (uMsg)
         {
-        case WM_RBUTTONDOWN:
+        case WM_LBUTTONDOWN:
             if (app->viewportHovered_)
             {
                 app->cameraDragging_ = true;
@@ -629,7 +627,7 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
             }
             break;
 
-        case WM_RBUTTONUP:
+        case WM_LBUTTONUP:
         case WM_MBUTTONUP:
             if (app->cameraDragging_)
             {
@@ -666,27 +664,11 @@ LRESULT CALLBACK WinINIT::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
                 POINT current{};
                 GetCursorPos(&current);
                 const float dx = static_cast<float>(current.x - app->lastMousePos_.x);
-                const float dy = static_cast<float>(current.y - app->lastMousePos_.y);
                 app->lastMousePos_ = current;
 
-                if (app->panning_)
-                {
-                    const auto &cam = app->engine3D.camera();
-                    const auto fwd = cam.forward();
-                    const auto right = mech::core::math::normalize(mech::core::math::cross(fwd, cam.worldUp));
-                    const auto up = mech::core::math::normalize(mech::core::math::cross(right, fwd));
-                    const float panScale = app->orbitDistance_ * 0.0025f;
-
-                    app->orbitTarget_ -= right * (dx * panScale);
-                    app->orbitTarget_ += up * (dy * panScale);
-                }
-                else
-                {
-                    app->orbitYawDeg_ -= dx * 0.35f;
-                    app->orbitPitchDeg_ = std::clamp(app->orbitPitchDeg_ - dy * 0.35f, -85.0f, 85.0f);
-                }
-
-                app->applyOrbitCamera();
+                constexpr float rotateSpeed = 0.0028f;
+                app->sphericalDeltaTheta_ += dx * rotateSpeed;
+                // Ignora dy per restare rigidamente sul cerchio attorno all'asse perpendicolare
                 return 0;
             }
             break;
@@ -922,43 +904,6 @@ void WinINIT::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageI
     }
 }
 
-void WinINIT::updateCameraInput(float dt)
-{
-    if (!imguiInitialized)
-        return;
-
-    const ImGuiIO &io = ImGui::GetIO();
-    if (io.WantCaptureKeyboard || !viewportHovered_)
-        return;
-
-    const auto &cam = engine3D.camera();
-    const auto fwd = cam.forward();
-    const auto flatFwd = mech::core::math::normalize(mech::core::math::Vec3{fwd.x, 0.0f, fwd.z});
-    const auto right = mech::core::math::normalize(mech::core::math::cross(flatFwd, cam.worldUp));
-
-    mech::core::math::Vec3 delta{0.0f, 0.0f, 0.0f};
-    const float speed = 6.0f * dt;
-
-    if (GetAsyncKeyState('W') & 0x8000)
-        delta += flatFwd * speed;
-    if (GetAsyncKeyState('S') & 0x8000)
-        delta -= flatFwd * speed;
-    if (GetAsyncKeyState('D') & 0x8000)
-        delta += right * speed;
-    if (GetAsyncKeyState('A') & 0x8000)
-        delta -= right * speed;
-    if (GetAsyncKeyState('E') & 0x8000)
-        delta.y += speed;
-    if (GetAsyncKeyState('Q') & 0x8000)
-        delta.y -= speed;
-
-    if (delta.x != 0.0f || delta.y != 0.0f || delta.z != 0.0f)
-    {
-        orbitTarget_ += delta;
-        applyOrbitCamera();
-    }
-}
-
 void WinINIT::drawFrame()
 {
     if (framebufferResized)
@@ -975,7 +920,6 @@ void WinINIT::drawFrame()
     const float dt = std::chrono::duration<float>(now - lastTime).count();
     lastTime = now;
 
-    updateCameraInput(dt);
     engine3D.update(dt);
 
     if (auto *cube = engine3D.findItem(cubeMeshId_))
@@ -983,7 +927,15 @@ void WinINIT::drawFrame()
         cube->transform.rotationDeg.y += dt * 45.0f;
     }
 
+    updateOrbitControls(dt);
     currentFrameData = engine3D.buildFrameData();
+    currentFrameData.useOrbitTarget = true;
+    currentFrameData.orbitTarget = orbitTarget_;
+    currentFrameData.view = mech::core::math::lookAt(
+        engine3D.camera().position,
+        currentFrameData.orbitTarget,
+        engine3D.camera().worldUp);
+    currentFrameData.viewProj = currentFrameData.proj * currentFrameData.view;
 
     if (imguiInitialized)
     {
@@ -1221,6 +1173,8 @@ void WinINIT::buildScene()
     using mech::render::scene::Vertex3D;
 
     engine3D.clearItems();
+    engine3D.setOrbitTarget(orbitTarget_, true);
+    applyOrbitCamera();
 
     // Griglia stile Blender su Y = 0
     auto appendGridLines = [](std::vector<Vertex3D> &verts, float halfExtent, float minorStep, int majorEvery)
@@ -1252,7 +1206,7 @@ void WinINIT::buildScene()
     };
 
     std::vector<Vertex3D> gridVerts;
-    appendGridLines(gridVerts, 16.0f, 1.0f, 4);
+    appendGridLines(gridVerts, 12.0f, 1.0f, 4);
     gridMeshId_ = pipeline3D.uploadLines(gridVerts);
     if (gridMeshId_ != 0)
     {
@@ -1319,24 +1273,49 @@ void WinINIT::buildScene()
 
 void WinINIT::applyOrbitCamera()
 {
-    orbitPitchDeg_ = std::clamp(orbitPitchDeg_, -85.0f, 85.0f);
-    orbitDistance_ = std::clamp(orbitDistance_, 1.5f, 80.0f);
+    constexpr float minPhi = 0.25f; // ~14 deg da +Y
+    constexpr float maxPhi = 1.25f; // ~71 deg da +Y
 
-    const float yaw   = mech::core::math::radians(orbitYawDeg_);
-    const float pitch = mech::core::math::radians(orbitPitchDeg_);
-    const float cosP  = std::cos(pitch);
+    sphericalPhi_ = std::clamp(sphericalPhi_, minPhi, maxPhi);
+    sphericalRadius_ = std::clamp(sphericalRadius_, 2.5f, 90.0f);
+
+    const float sinPhi = std::sin(sphericalPhi_);
+    const float cosPhi = std::cos(sphericalPhi_);
 
     const mech::core::math::Vec3 offset{
-        orbitDistance_ * cosP * std::cos(yaw),
-        orbitDistance_ * std::sin(pitch),
-        orbitDistance_ * cosP * std::sin(yaw)
-    };
+        sphericalRadius_ * sinPhi * std::sin(sphericalTheta_),
+        sphericalRadius_ * cosPhi,
+        sphericalRadius_ * sinPhi * std::cos(sphericalTheta_)};
 
     auto &cam = engine3D.camera();
     cam.position = orbitTarget_ + offset;
-    cam.worldUp  = {0.0f, 1.0f, 0.0f};
+    cam.worldUp = {0.0f, 1.0f, 0.0f};
+    engine3D.setOrbitTarget(orbitTarget_, true);
+}
 
-    const mech::core::math::Vec3 toTarget = mech::core::math::normalize(orbitTarget_ - cam.position);
-    cam.yawDeg   = mech::core::math::degrees(std::atan2(toTarget.z, toTarget.x));
-    cam.pitchDeg = mech::core::math::degrees(std::asin(std::clamp(toTarget.y, -1.0f, 1.0f)));
+void WinINIT::updateOrbitControls(float dt)
+{
+    (void)dt;
+
+    if (zoomScale_ != 1.0f)
+    {
+        sphericalRadius_ = std::clamp(sphericalRadius_ * zoomScale_, 2.5f, 90.0f);
+        zoomScale_ = 1.0f;
+    }
+
+    sphericalTheta_ += sphericalDeltaTheta_;
+    sphericalPhi_   += sphericalDeltaPhi_;
+
+    if (enableDamping_)
+    {
+        sphericalDeltaTheta_ *= (1.0f - dampingFactor_);
+        sphericalDeltaPhi_   *= (1.0f - dampingFactor_);
+    }
+    else
+    {
+        sphericalDeltaTheta_ = 0.0f;
+        sphericalDeltaPhi_   = 0.0f;
+    }
+
+    applyOrbitCamera();
 }

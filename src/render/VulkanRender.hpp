@@ -133,12 +133,20 @@ private:
     POINT lastMousePos_{};
     bool viewportHovered_ = false;
 
+    // OrbitControls
     mech::core::math::Vec3 orbitTarget_{0.0f, 1.0f, 0.0f};
-    float orbitYawDeg_ = 35.0f;
-    float orbitPitchDeg_ = 22.0f;
-    float orbitDistance_ = 7.5f;
+    float sphericalRadius_ = 16.5f;
+    float sphericalPhi_    = 0.98f;
+    float sphericalTheta_  = 0.68f;
+
+    float sphericalDeltaPhi_   = 0.0f;
+    float sphericalDeltaTheta_ = 0.0f;
+    float zoomScale_           = 1.0f;
+    bool  enableDamping_       = true;
+    float dampingFactor_       = 0.22f;
+
     void applyOrbitCamera();
-    void updateCameraInput(float dt);
+    void updateOrbitControls(float dt);
 
 public:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);

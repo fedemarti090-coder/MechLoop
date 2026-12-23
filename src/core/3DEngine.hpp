@@ -2,15 +2,14 @@
 
 #include "math/basicMath.hpp"
 #include <cstdint>
-#include <string_view>
 #include <vector>
 
 namespace mech::core
 {
-    struct EngineConfig
+   struct EngineConfig
     {
-        float fovYDeg = 60.0f;
-        float zNear = 0.1f;
+        float fovYDeg = 39.6f;
+        float zNear = 0.2f;
         float zFar = 500.0f;
         float moveSpeed = 6.0f;
         float mouseSensitivity = 0.15f;
@@ -57,6 +56,8 @@ namespace mech::core
         float deltaTime = 0.0f;
         float elapsedTime = 0.0f;
         float aspectRatio = 16.0f / 9.0f;
+        math::Vec3 orbitTarget{0.0f, 0.0f, 0.0f};
+        bool useOrbitTarget = false;
         math::Mat4 view = math::Mat4::identity();
         math::Mat4 proj = math::Mat4::identity();
         math::Mat4 viewProj = math::Mat4::identity();
@@ -70,6 +71,9 @@ namespace mech::core
         EngineConfig config_{};
         EngineParams params_{};
         CameraState camera_{};
+
+        math::Vec3 orbitTarget_{0.0f, 0.0f, 0.0f};
+        bool useOrbitTarget_ = false;
 
         std::uint32_t viewportWidth_ = 1280;
         std::uint32_t viewportHeight_ = 720;
@@ -91,6 +95,12 @@ namespace mech::core
 
         void moveCamera(math::Vec3 localInput, float dt);
         void rotateCamera(float deltaYawDeg, float deltaPitchDeg);
+
+        void setOrbitTarget(math::Vec3 target, bool enabled = true) noexcept
+        {
+            orbitTarget_ = target;
+            useOrbitTarget_ = enabled;
+        }
 
         std::uint32_t submitItem(const RenderItem &item);
         void clearItems();

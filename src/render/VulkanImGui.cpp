@@ -125,12 +125,8 @@ void WinINIT::drawImGuiLayout()
             static_cast<std::uint32_t>(avail.x),
             static_cast<std::uint32_t>(avail.y));
         ImGui::Image(reinterpret_cast<ImTextureID>(tex), avail);
-        viewportHovered_ = cameraDragging_ || ImGui::IsItemHovered() || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-    }
-    else
-    {
-        viewportHovered_ = false;
-        ImGui::Text("In attesa del VkImage offscreen");
+        viewportHovered_ = cameraDragging_ || ImGui::IsItemHovered() ||
+                           ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
     }
     ImGui::End();
 

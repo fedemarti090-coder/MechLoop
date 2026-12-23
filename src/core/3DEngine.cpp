@@ -111,8 +111,12 @@ namespace mech::core
         frame.deltaTime = lastDeltaTime_;
         frame.elapsedTime = elapsedTime_;
         frame.aspectRatio = static_cast<float>(viewportWidth_) / static_cast<float>(viewportHeight_);
+        frame.useOrbitTarget = useOrbitTarget_;
+        frame.orbitTarget = orbitTarget_;
 
-        frame.view = camera_.viewMatrix();
+        frame.view = useOrbitTarget_
+                         ? math::lookAt(camera_.position, orbitTarget_, camera_.worldUp)
+                         : camera_.viewMatrix();
         frame.proj = math::perspectiveVulkan(
             math::radians(config_.fovYDeg),
             frame.aspectRatio,
