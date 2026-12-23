@@ -129,9 +129,11 @@ private:
     void buildScene();
 
     bool cameraDragging_ = false;
+    bool panning_ = false;
     POINT lastMousePos_{};
     bool viewportHovered_ = false;
 
+    mech::core::math::Vec3 orbitTarget_{0.0f, 1.0f, 0.0f};
     float orbitYawDeg_ = 35.0f;
     float orbitPitchDeg_ = 22.0f;
     float orbitDistance_ = 7.5f;

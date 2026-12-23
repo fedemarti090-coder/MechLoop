@@ -121,8 +121,11 @@ void WinINIT::drawImGuiLayout()
     void *tex = viewportRt.imguiTextureId();
     if (tex != nullptr && avail.x > 1.0f && avail.y > 1.0f)
     {
+        engine3D.setViewportSize(
+            static_cast<std::uint32_t>(avail.x),
+            static_cast<std::uint32_t>(avail.y));
         ImGui::Image(reinterpret_cast<ImTextureID>(tex), avail);
-        viewportHovered_ = ImGui::IsItemHovered() || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        viewportHovered_ = cameraDragging_ || ImGui::IsItemHovered() || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
     }
     else
     {
